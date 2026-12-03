@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="忘れないメモ">
+<meta name="theme-color" content="#2f6f5e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>忘れないメモ</title>
+<style>
+  :root {
+    --bg: #f4f3ee; --card: #ffffff; --ink: #1f2421; --muted: #6b716d;
+    --line: #e2e0d8; --accent: #2f6f5e; --accent-ink: #ffffff;
+    --red: #c0392b; --orange: #d35400; --sleep: #a3a8a4; --chip: #ebe9e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161917; --card: #222724; --ink: #e8ebe9; --muted: #9aa19c;
+      --line: #333a36; --accent: #5fb39a; --accent-ink: #0d1511;
+      --red: #ff7b6b; --orange: #ffad5c; --sleep: #69706b; --chip: #2d3330;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 16px; }
+  body { padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 12px); }
+  button { font: inherit; color: inherit; border: none; background: var(--chip);
+    border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  input, textarea { font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+  textarea { resize: none; }
+
+  header { display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px 4px; }
+  header .title { font-size: 20px; font-weight: 800; }
+  header .mode { font-size: 12px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+  #settingsBtn { background: transparent; font-size: 22px; padding: 6px 8px; }
+
+  main { padding: 0 16px; max-width: 640px; margin: 0 auto; }
+  .composer { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 12px; display: grid; gap: 10px; margin-top: 8px; }
+  .composer .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .due-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .due-row input[type=date] { width: auto; padding: 6px 10px; }
+
+  .listhead { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; }
+  .listhead input { flex: 1; }
+  #count { font-size: 13px; color: var(--muted); white-space: nowrap; }
+
+  #list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .memo { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent);
+    border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+  .memo.overdue { border-left-color: var(--red); }
+  .memo.soon { border-left-color: var(--orange); }
+  .memo.sleeping { border-left-color: var(--sleep); opacity: .65; }
+  .memo .text { white-space: pre-wrap; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .memo .meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .due-tag { font-weight: 700; }
+  .overdue .due-tag { color: var(--red); }
+  .soon .due-tag { color: var(--orange); }
+  #empty { text-align: center; color: var(--muted); padding: 24px 0; }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 16px 0 8px; font-size: 13px; color: var(--muted); }
+
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex;
+    align-items: flex-end; justify-content: center; z-index: 10; }
+  .overlay[hidden] { display: none; }
+  .panel { background: var(--card); width: 100%; max-width: 640px; border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(env(safe-area-inset-bottom) + 16px); max-height: 88vh; overflow: auto; }
+  .panel h2 { margin: 0 0 4px; font-size: 18px; }
+  .muted { color: var(--muted); font-size: 13px; margin: 4px 0; }
+  .memo-text { white-space: pre-wrap; word-break: break-word; font-size: 17px;
+    background: var(--bg); border-radius: 12px; padding: 12px; margin: 10px 0 14px; min-height: 80px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid .wide { grid-column: 1 / -1; }
+  .between { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .between button { background: transparent; color: var(--muted); padding: 8px 4px; }
+  .settings section { margin-bottom: 18px; }
+  .settings h3 { font-size: 14px; color: var(--muted); margin: 0 0 8px; }
+  .settings p { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .mode-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">忘れないメモ<span class="mode" id="modeName"></span></div>
+  <button id="settingsBtn" aria-label="設定">⚙︎</button>
+</header>
+
+<main>
+  <section class="composer">
+    <div>
+      <span class="label" id="ctxLabel">今やってること</span>
+      <input id="ctx" placeholder="例: 経路探索(A*)  ※一度書けば以降のメモに自動で付きます">
+    </div>
+    <textarea id="text" rows="3" placeholder="思いついたことをそのまま書く"></textarea>
+    <div>
+      <span class="label">分類</span>
+      <div class="chips" id="cats"></div>
+    </div>
+    <div>
+      <span class="label" id="dueLabel">締切</span>
+      <div class="due-row">
+        <div class="chips" id="dueChips"></div>
+        <input type="date" id="dueDate" hidden>
+      </div>
+    </div>
+    <button class="primary" id="addBtn">書く</button>
+  </section>
+
+  <div class="listhead">
+    <input id="search" type="search" placeholder="検索(本文・作業・分類)">
+    <span id="count"></span>
+  </div>
+  <ul id="list"></ul>
+  <p id="empty" hidden>未処理のメモはありません</p>
+
+  <div class="foot">
+    <span id="nextReview"></span>
+    <button id="reviewBtn">今すぐ振り返る</button>
+  </div>
+</main>
+
+<!-- メモをタップしたときのメニュー -->
+<div class="overlay" id="sheet" hidden>
+  <div class="panel">
+    <p class="muted" id="sheetMeta"></p>
+    <div class="memo-text" id="sheetText"></div>
+    <div class="grid" id="sheetBtns"></div>
+    <div class="between"><span></span><button id="sheetClose">閉じる</button></div>
+  </div>
+</div>
+
+<!-- 振り返り -->
+<div class="overlay" id="review" hidden>
+  <div class="panel">
+    <h2 id="revTitle"></h2>
+    <p class="muted" id="revProgress"></p>
+    <p class="muted" id="revMeta"></p>
+    <div class="memo-text" id="revText"></div>
+    <div class="grid" id="revBtns"></div>
+    <div class="between">
+      <button id="revSkip">あとで(今回は飛ばす)</button>
+      <button id="revStop">振り返りをやめる</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定・初回のモード選択 -->
+<div class="overlay" id="settings" hidden>
+  <div class="panel settings">
+    <h2 id="setTitle">設定</h2>
+    <section>
+      <h3>使い方のモード</h3>
+      <div class="grid">
+        <button class="mode-btn" data-mode="student">学生用</button>
+        <button class="mode-btn" data-mode="worker">社会人用</button>
+      </div>
+      <p id="modeDesc"></p>
+    </section>
+    <section id="extraSettings">
+      <h3>アイコンに件数を表示</h3>
+      <button id="badgeBtn">通知を許可して件数バッジを出す</button>
+      <p>ホーム画面に追加したアプリから押してください。アイコン右上に「振り返り待ち」の件数が出ます。</p>
+    </section>
+    <section id="backupSettings">
+      <h3>バックアップ</h3>
+      <div class="grid">
+        <button id="exportBtn">書き出す</button>
+        <button id="importBtn">読み込む</button>
+      </div>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <p>機種変更のときや、念のための保存に使います。</p>
+    </section>
+    <button class="primary" id="setClose" style="width:100%">閉じる</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// ---------- 学生用・社会人用の設定 ----------
+const PROFILES = {
+  student: {
+    name: "学生用",
+    desc: "振り返り: 12:20 昼休み / 18:00 放課後 / 22:00 寝る前(毎日)",
+    categories: ["授業", "課題", "制作", "就活", "生活", "アイデア"],
+    reviewTimes: { "12:20": "昼休みの振り返り", "18:00": "放課後の振り返り", "22:00": "寝る前の振り返り" },
+    weekdaysOnly: false, businessDays: false,
+    deadlineLabel: "締切", warnDays: 3, contextLabel: "今やってること",
+    snooze: [["明日もう一度", 1], ["3日後", 3], ["来週", 7]],
+  },
+  worker: {
+    name: "社会人用",
+    desc: "振り返り: 9:00 始業 / 13:00 昼休み明け / 17:30 終業前(平日のみ)",
+    categories: ["タスク", "会議", "連絡・返信待ち", "アイデア", "個人"],
+    reviewTimes: { "09:00": "始業時の確認", "13:00": "昼休み明けの確認", "17:30": "終業前の振り返り" },
+    weekdaysOnly: true, businessDays: true,
+    deadlineLabel: "期限", warnDays: 2, contextLabel: "今やっている案件",
+    snooze: [["翌営業日", 1], ["2営業日後", 2], ["来週", 5]],
+  },
+};
+
+// ---------- 保存 ----------
+const KEY = "wasurenai_memo_v1";
+function freshState() {
+  return { mode: null, context: "", memos: [], nextId: 1, lastReviewAt: Date.now() };
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && Array.isArray(s.memos)) return Object.assign(freshState(), s);
+  } catch (e) { /* 壊れていたら新規 */ }
+  return freshState();
+}
+let state = load();
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { alert("保存に失敗しました。容量がいっぱいかもしれません。"); }
+  updateBadge();
+}
+const P = () => PROFILES[state.mode || "student"];
+
+// ---------- 日付 ----------
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmt = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtDay = s => { const [, m, d] = s.split("-"); return `${+m}/${+d}`; };
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function addDays(base, n, business) {
+  const x = startOfDay(base);
+  if (!business) { x.setDate(x.getDate() + n); return x; }
+  let left = n;
+  while (left > 0) { x.setDate(x.getDate() + 1); const w = x.getDay(); if (w !== 0 && w !== 6) left--; }
+  return x;
+}
+function daysLeft(due) {
+  const [y, m, d] = due.split("-").map(Number);
+  return Math.round((new Date(y, m - 1, d) - startOfDay(new Date())) / 86400000);
+}
+function isReviewDay(d) { const w = d.getDay(); return !(P().weekdaysOnly && (w === 0 || w === 6)); }
+
+// ---------- メモの取り出し ----------
+function sortMemos(a, b) {
+  if (!!a.due !== !!b.due) return a.due ? -1 : 1;
+  if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
+  return a.createdAt - b.createdAt;
+}
+const openMemos = () => state.memos.filter(m => m.status === "open").sort(sortMemos);
+const dueMemos = () => openMemos().filter(m => !m.nextShowAt || m.nextShowAt <= Date.now());
+const findMemo = id => state.memos.find(m => m.id === id);
+
+function closeMemo(id, status) { const m = findMemo(id); if (m) { m.status = status; m.closedAt = Date.now(); } }
+function snoozeMemo(id, days) { const m = findMemo(id); if (m) m.nextShowAt = addDays(new Date(), days, P().businessDays).getTime(); }
+
+// ---------- 書く ----------
+const $ = id => document.getElementById(id);
+let selectedCat = null;
+let dueChoice = "none";
+
+function renderComposer() {
+  const p = P();
+  $("modeName").textContent = state.mode ? p.name : "";
+  $("ctxLabel").textContent = p.contextLabel;
+  $("dueLabel").textContent = p.deadlineLabel;
+  if (!p.categories.includes(selectedCat)) selectedCat = p.categories[0];
+  const cats = $("cats"); cats.innerHTML = "";
+  for (const c of p.categories) {
+    const b = document.createElement("button");
+    b.textContent = c; b.setAttribute("aria-pressed", c === selectedCat);
+    b.onclick = () => { selectedCat = c; renderComposer(); };
+    cats.appendChild(b);
+  }
+  const dc = $("dueChips"); dc.innerHTML = "";
+  for (const [k, label] of [["none", "なし"], ["today", "今日"], ["tomorrow", "明日"], ["date", "日付を選ぶ"]]) {
+    const b = document.createElement("button");
+    b.textContent = label; b.setAttribute("aria-pressed", k === dueChoice);
+    b.onclick = () => { dueChoice = k; $("dueDate").hidden = k !== "date"; if (k === "date") $("dueDate").focus(); renderComposer(); };
+    dc.appendChild(b);
+  }
+  $("dueDate").hidden = dueChoice !== "date";
+}
+
+function currentDue() {
+  if (dueChoice === "today") return ymd(new Date());
+  if (dueChoice === "tomorrow") return ymd(addDays(new Date(), 1, false));
+  if (dueChoice === "date") return $("dueDate").value || null;
+  return null;
+}
+
+function addMemo() {
+  const text = $("text").value.trim();
+  if (!text) { $("text").focus(); return; }
+  state.memos.push({
+    id: state.nextId++, text, category: selectedCat, context: state.context.trim(),
+    createdAt: Date.now(), due: currentDue(), status: "open", nextShowAt: null, closedAt: null,
+  });
+  $("text").value = ""; dueChoice = "none"; $("dueDate").value = "";
+  save(); renderComposer(); renderList();
+}
+
+// ---------- 一覧 ----------
+function memoClass(m) {
+  if (m.due) {
+    const left = daysLeft(m.due);
+    if (left <= 0) return "overdue";
+    if (left <= P().warnDays) return "soon";
+  }
+  if (m.nextShowAt && m.nextShowAt > Date.now()) return "sleeping";
+  return "";
+}
+function dueText(m) {
+  if (!m.due) return "";
+  const left = daysLeft(m.due);
+  const label = `${P().deadlineLabel} ${fmtDay(m.due)}`;
+  if (left < 0) return `${label}(${-left}日超過)`;
+  if (left === 0) return `${label}(今日)`;
+  return `${label}(あと${left}日)`;
+}
+function metaParts(m) {
+  const parts = [];
+  if (m.due) parts.push(["due-tag", dueText(m)]);
+  if (m.category) parts.push(["", m.category]);
+  if (m.context) parts.push(["", `作業: ${m.context}`]);
+  parts.push(["", `書いた: ${fmt(m.createdAt)}`]);
+  if (m.nextShowAt && m.nextShowAt > Date.now()) parts.push(["", `${fmt(m.nextShowAt).split(" ")[0]} にまた出ます`]);
+  return parts;
+}
+
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const all = openMemos();
+  const rows = q ? all.filter(m => [m.text, m.context, m.category].join(" ").toLowerCase().includes(q)) : all;
+  const list = $("list"); list.innerHTML = "";
+  for (const m of rows) {
+    const li = document.createElement("li");
+    li.className = "memo " + memoClass(m);
+    const t = document.createElement("div"); t.className = "text"; t.textContent = m.text;
+    const meta = document.createElement("div"); meta.className = "meta";
+    for (const [cls, txt] of metaParts(m)) { const s = document.createElement("span"); s.className = cls; s.textContent = txt; meta.appendChild(s); }
+    li.append(t, meta);
+    li.onclick = () => openSheet(m.id);
+    list.appendChild(li);
+  }
+  $("empty").hidden = rows.length > 0;
+  $("count").textContent = `未処理 ${all.length} 件`;
+  $("nextReview").textContent = nextReviewText();
+}
+
+// ---------- メモのメニュー ----------
+function actionButtons(container, id, after) {
+  container.innerHTML = "";
+  const add = (label, fn, cls) => {
+    const b = document.createElement("button"); b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = () => { fn(); save(); renderList(); after(); };
+    container.appendChild(b);
+  };
+  add("完了した", () => closeMemo(id, "done"), "primary");
+  add("もう不要", () => closeMemo(id, "discarded"));
+  for (const [label, days] of P().snooze) add(label, () => snoozeMemo(id, days));
+  if (container.children.length % 2 === 1) container.lastChild.classList.add("wide");
+}
+function openSheet(id) {
+  const m = findMemo(id); if (!m) return;
+  $("sheetMeta").textContent = metaParts(m).map(p => p[1]).join(" ・ ");
+  $("sheetText").textContent = m.text;
+  actionButtons($("sheetBtns"), id, () => { $("sheet").hidden = true; });
+  $("sheet").hidden = false;
+}
+
+// ---------- 振り返り ----------
+let revQueue = [], revIdx = 0;
+function openReview(title, useAll) {
+  const items = useAll ? openMemos() : dueMemos();
+  state.lastReviewAt = Date.now(); save();
+  if (!items.length) { if (useAll) alert("未処理のメモはありません。"); return; }
+  revQueue = items.map(m => m.id); revIdx = 0;
+  $("revTitle").textContent = title;
+  $("review").hidden = false;
+  showReviewItem();
+}
+function showReviewItem() {
+  while (revIdx < revQueue.length && (!findMemo(revQueue[revIdx]) || findMemo(revQueue[revIdx]).status !== "open")) revIdx++;
+  if (revIdx >= revQueue.length) { $("review").hidden = true; renderList(); return; }
+  const m = findMemo(revQueue[revIdx]);
+  $("revProgress").textContent = `${revIdx + 1} / ${revQueue.length} 件目`;
+  $("revMeta").textContent = metaParts(m).map(p => p[1]).join(" ・ ");
+  $("revText").textContent = m.text;
+  actionButtons($("revBtns"), m.id, () => { revIdx++; showReviewItem(); });
+}
+
+function latestSlot(now) {
+  const times = Object.keys(P().reviewTimes).sort().reverse();
+  for (let off = 0; off < 8; off++) {
+    const d = startOfDay(now); d.setDate(d.getDate() - off);
+    if (!isReviewDay(d)) continue;
+    for (const hm of times) {
+      const [h, mi] = hm.split(":").map(Number);
+      const at = new Date(d); at.setHours(h, mi);
+      if (at <= now) return { at: at.getTime(), label: P().reviewTimes[hm] };
+    }
+  }
+  return null;
+}
+function nextReviewText() {
+  if (!state.mode) return "";
+  const now = new Date();
+  const times = Object.keys(P().reviewTimes).sort();
+  for (let off = 0; off < 8; off++) {
+    const d = startOfDay(now); d.setDate(d.getDate() + off);
+    if (!isReviewDay(d)) continue;
+    for (const hm of times) {
+      const [h, mi] = hm.split(":").map(Number);
+      const at = new Date(d); at.setHours(h, mi);
+      if (at > now) {
+        const day = off === 0 ? "今日" : off === 1 ? "明日" : `${d.getMonth() + 1}/${d.getDate()}`;
+        return `次の振り返り: ${day} ${hm}`;
+      }
+    }
+  }
+  return "";
+}
+// 振り返りの時刻を過ぎてからアプリを開いたら、振り返りを出す
+function maybeAutoReview() {
+  if (!state.mode || !$("review").hidden) return;
+  const slot = latestSlot(new Date());
+  if (!slot || slot.at <= state.lastReviewAt) return;
+  if (dueMemos().length) openReview(slot.label, false);
+  else { state.lastReviewAt = Date.now(); save(); }
+}
+
+// ---------- バッジ ----------
+async function updateBadge() {
+  if (!("setAppBadge" in navigator)) return;
+  try {
+    const n = dueMemos().length;
+    if (n) await navigator.setAppBadge(n); else await navigator.clearAppBadge();
+  } catch (e) { /* 許可がないときは何もしない */ }
+}
+
+// ---------- 設定 ----------
+function openSettings(first) {
+  $("setTitle").textContent = first ? "はじめに:モードを選んでください" : "設定";
+  $("extraSettings").hidden = !!first;
+  $("backupSettings").hidden = !!first;
+  $("setClose").hidden = !!first;
+  document.querySelectorAll(".mode-btn").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === state.mode));
+  $("modeDesc").textContent = state.mode ? PROFILES[state.mode].desc : "あとから設定で変えられます。";
+  $("settings").hidden = false;
+}
+document.querySelectorAll(".mode-btn").forEach(b => b.onclick = () => {
+  const first = !state.mode;
+  state.mode = b.dataset.mode;
+  if (first) state.lastReviewAt = Date.now();
+  save(); renderComposer(); renderList();
+  if (first) $("settings").hidden = true; else openSettings(false);
+});
+$("setClose").onclick = () => { $("settings").hidden = true; };
+$("settingsBtn").onclick = () => openSettings(false);
+
+$("badgeBtn").onclick = async () => {
+  if (!("Notification" in window)) {
+    alert("この画面では使えません。Safariの共有ボタンから「ホーム画面に追加」して、そのアイコンから開いてください。");
+    return;
+  }
+  const r = await Notification.requestPermission();
+  if (r === "granted") { await updateBadge(); alert("アイコンに件数が出るようになりました。"); }
+  else alert("許可されませんでした。iPhoneの設定 → 通知 から変更できます。");
+};
+
+$("exportBtn").onclick = async () => {
+  const json = JSON.stringify(state, null, 2);
+  const name = `wasurenai_memo_${ymd(new Date())}.json`;
+  const file = new File([json], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const s = JSON.parse(await f.text());
+    if (!s || !Array.isArray(s.memos)) throw new Error();
+    if (!confirm(`${s.memos.length} 件のメモを読み込みます。今のメモは置き換わります。よろしいですか?`)) return;
+    state = Object.assign(freshState(), s);
+    save(); $("ctx").value = state.context; renderComposer(); renderList(); openSettings(false);
+  } catch (err) { alert("読み込めませんでした。書き出したファイルを選んでください。"); }
+  e.target.value = "";
+};
+
+// ---------- 起動 ----------
+$("ctx").value = state.context;
+$("ctx").oninput = e => { state.context = e.target.value; save(); };
+$("addBtn").onclick = addMemo;
+$("search").oninput = renderList;
+$("reviewBtn").onclick = () => openReview("全部の未処理メモ", true);
+$("revSkip").onclick = () => { revIdx++; showReviewItem(); };
+$("revStop").onclick = () => { $("review").hidden = true; renderList(); };
+$("sheetClose").onclick = () => { $("sheet").hidden = true; };
+$("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").hidden = true; };
+
+renderComposer(); renderList(); updateBadge();
+if (!state.mode) openSettings(true); else maybeAutoReview();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { renderList(); maybeAutoReview(); }
+  else updateBadge();
+});
+setInterval(() => { if ($("sheet").hidden && $("review").hidden) renderList(); maybeAutoReview(); }, 30000);
+
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
